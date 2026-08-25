@@ -14,7 +14,11 @@ func (m *Merger) MergeStack(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 	if m.mergeCache != nil {
-		return m.mergeCache, nil
+		// Never hand out the internal cache: callers may mutate the preview
+		// map (e.g. a demo override). Returning the live reference would let
+		// them corrupt m.mergeCache, so the next MergeStack would observe
+		// their tampering instead of the real merged layers.
+		return merge.CopyMap(m.mergeCache), nil
 	}
 	layers := layersFromStore(m.store.List())
 	res := merge.MergeLayers(layersToMerge(layers), merge.Config{TreatEmptyAsDelete: m.opts.TreatEmptyAsDelete})
@@ -25,7 +29,7 @@ func (m *Merger) MergeStack(ctx context.Context) (map[string]string, error) {
 		m.audit.Printf("merge layers=%d keys=%d", len(layers), len(res.Merged))
 	}
 	m.mergeCache = res.Merged
-	return m.mergeCache, nil
+	return merge.CopyMap(m.mergeCache), nil
 }
 
 func (m *Merger) Resolve(ctx context.Context, key string) (string, error) {
